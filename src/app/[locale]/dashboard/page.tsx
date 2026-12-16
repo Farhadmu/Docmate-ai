@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Link } from '@/i18n/routing';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
-import { db } from '@/db';
+import { db, pool } from '@/db';
 import { patients, prescriptions, cases, medicineNotices } from '@/db/schema';
 import { desc, eq } from 'drizzle-orm';
 import { decryptPatientPii } from '@/lib/encryption';
@@ -43,14 +43,20 @@ export default async function DashboardPage() {
   const tDash = await getTranslations('dashboard');
 
   const user = await getCurrentUser();
-  if (!user) redirect(`/${locale}/login`);
+  if (!user) redirect(`/${locale}/login?logout=1`);
 
   const isPhysician = user.role === 'doctor' || user.role === 'super_admin';
 
-  // Fetch live stats and doctor's clinical cases
-  const [patientCount, prescriptionCount, recentPatientsList, activeNotices, doctorCases] = await Promise.all([
-    isPhysician ? db.$count(patients, eq(patients.doctorId, user.id)) : 0,
-    isPhysician ? db.$count(prescriptions, eq(prescriptions.doctorId, user.id)) : 0,
+  // Fetch live stats and doctor's clinical cases with minimal pool connections
+  const [countsRes, recentPatientsList, activeNotices, doctorCases] = await Promise.all([
+    isPhysician
+      ? pool.query<{ patient_count: number; prescription_count: number }>(
+          `SELECT
+            (SELECT count(*)::int FROM patients WHERE doctor_id = $1) AS patient_count,
+            (SELECT count(*)::int FROM prescriptions WHERE doctor_id = $1) AS prescription_count`,
+          [user.id]
+        )
+      : Promise.resolve({ rows: [{ patient_count: 0, prescription_count: 0 }] }),
     isPhysician
       ? db.query.patients.findMany({
           where: eq(patients.doctorId, user.id),
@@ -69,6 +75,9 @@ export default async function DashboardPage() {
         })
       : [],
   ]);
+
+  const patientCount = countsRes.rows[0]?.patient_count ?? 0;
+  const prescriptionCount = countsRes.rows[0]?.prescription_count ?? 0;
 
   const RUNNING_STATUSES = ['draft', 'analyzed', 'insufficient_evidence', 'red_flag'];
   const SOLVED_STATUSES = ['confirmed', 'treated', 'closed'];

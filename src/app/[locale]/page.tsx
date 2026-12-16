@@ -78,7 +78,7 @@ export default function LandingPage() {
     if (isLoggedIn) {
       router.push(targetPath);
     } else {
-      router.push('/login');
+      router.push('/login?switch=1');
     }
   };
 
@@ -135,7 +135,7 @@ export default function LandingPage() {
             ) : (
               <Button
                 size="sm"
-                onClick={() => router.push('/login')}
+                onClick={() => router.push('/login?switch=1')}
                 className="gap-1.5 text-xs font-medium h-8 px-3 bg-primary text-primary-foreground hover:bg-primary/90 shadow-2xs"
               >
                 <span>{t('navSignIn')}</span>

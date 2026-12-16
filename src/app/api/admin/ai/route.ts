@@ -56,7 +56,7 @@ export async function GET() {
       .limit(1);
 
     const config = (configSetting?.value as { model?: string; abstainThreshold?: number }) || {
-      model: 'gpt-4o-mini',
+      model: 'gemini-2.5-flash',
       abstainThreshold: 0.70,
     };
 

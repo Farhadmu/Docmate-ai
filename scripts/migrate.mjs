@@ -177,6 +177,16 @@ export async function runMigrations() {
         ADD COLUMN IF NOT EXISTS profile_id UUID REFERENCES patient_profiles(id) ON DELETE SET NULL;
     `);
 
+    await client.query(`
+      ALTER TABLE patients 
+        ADD COLUMN IF NOT EXISTS sex VARCHAR(20);
+    `);
+
+    await client.query(`
+      ALTER TABLE patient_reports 
+        ADD COLUMN IF NOT EXISTS is_shared BOOLEAN DEFAULT TRUE NOT NULL;
+    `);
+
     const { rows: verifiedTables } = await client.query(`
       SELECT table_name FROM information_schema.tables 
       WHERE table_schema = 'public' 

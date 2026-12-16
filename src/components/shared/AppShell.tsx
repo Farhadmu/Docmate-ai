@@ -291,7 +291,7 @@ export function AppShell({ children, fullHeight = false }: AppShellProps) {
           {/* Main App Sidebar */}
           <Sidebar collapsible="icon" role="complementary" aria-label={t('workspaceSidebar')} className="border-r border-border" data-tour="nav-sidebar">
             <SidebarHeader className="border-b border-border/60 p-4">
-              <Link href={logoHref} className="flex items-center gap-3 group">
+              <Link href={logoHref} prefetch={false} className="flex items-center gap-3 group">
                 <div className={cn(
                   "w-9 h-9 rounded-lg flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform",
                   isAdminRoute
@@ -339,7 +339,7 @@ export function AppShell({ children, fullHeight = false }: AppShellProps) {
                             return (
                               <SidebarMenuItem key={item.href}>
                                 <SidebarMenuButton
-                                  render={<Link href={item.href} />}
+                                  render={<Link href={item.href} prefetch={false} />}
                                   isActive={isActive}
                                   tooltip={item.title}
                                   className={cn(
@@ -370,7 +370,7 @@ export function AppShell({ children, fullHeight = false }: AppShellProps) {
                             return (
                               <SidebarMenuItem key={item.href}>
                                 <SidebarMenuButton
-                                  render={<Link href={item.href} />}
+                                  render={<Link href={item.href} prefetch={false} />}
                                   isActive={isActive}
                                   tooltip={item.title}
                                   className={cn(
@@ -407,7 +407,7 @@ export function AppShell({ children, fullHeight = false }: AppShellProps) {
                           return (
                             <SidebarMenuItem key={item.href}>
                               <SidebarMenuButton
-                                render={<Link href={item.href} />}
+                                render={<Link href={item.href} prefetch={false} />}
                                 isActive={isActive}
                                 tooltip={item.title}
                                 className={cn(
@@ -477,7 +477,7 @@ export function AppShell({ children, fullHeight = false }: AppShellProps) {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => router.push('/login')}
+                      onClick={() => router.push('/login?switch=1')}
                       className="text-xs h-7 px-2"
                     >
                       Sign In
@@ -569,7 +569,7 @@ export function AppShell({ children, fullHeight = false }: AppShellProps) {
                   <Button
                     size="sm"
                     variant="default"
-                    onClick={() => router.push('/login')}
+                    onClick={() => router.push('/login?switch=1')}
                     className="text-xs font-semibold h-8"
                   >
                     Sign In

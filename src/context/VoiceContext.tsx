@@ -203,6 +203,11 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
 
   // Load global voice settings and doctor persona preferences if available
   useEffect(() => {
+    const isPublicAuthRoute = pathname === '/login' || pathname?.endsWith('/login') || pathname?.startsWith('/verify');
+    if (isPublicAuthRoute) {
+      setVoiceSettingsLoaded(true);
+      return;
+    }
     const load = async (path: string) => {
       const response = await fetch(path);
       return response.ok ? response.json() : null;

@@ -5,24 +5,39 @@ import OpenAI from 'openai';
 import fs from 'fs';
 import path from 'path';
 
-export function syncKeyToEnvFile(key: string, model?: string) {
-  if (!key) return;
-  process.env.OPENAI_API_KEY = key;
-  if (model) process.env.OPENAI_CHAT_MODEL = model;
+function isRealApiKey(key?: string | null): key is string {
+  if (!key) return false;
+  const trimmed = key.trim();
+  return trimmed.length > 0 && !/^your_.*_here$/i.test(trimmed);
+}
+
+export function syncKeyToEnvFile(key: string, model?: string, provider: string = 'gemini') {
+  if (!isRealApiKey(key)) return;
+  const isGemini = provider === 'gemini';
+  if (isGemini) {
+    process.env.GEMINI_API_KEY = key;
+    if (model) process.env.GEMINI_CHAT_MODEL = model;
+  } else {
+    process.env.OPENAI_API_KEY = key;
+    if (model) process.env.OPENAI_CHAT_MODEL = model;
+  }
 
   try {
     const envLocalPath = path.join(process.cwd(), '.env.local');
     let content = fs.existsSync(envLocalPath) ? fs.readFileSync(envLocalPath, 'utf8') : '';
-    if (content.includes('OPENAI_API_KEY=')) {
-      content = content.replace(/OPENAI_API_KEY=.*/g, `OPENAI_API_KEY=${key}`);
+    const keyVar = isGemini ? 'GEMINI_API_KEY' : 'OPENAI_API_KEY';
+    const modelVar = isGemini ? 'GEMINI_CHAT_MODEL' : 'OPENAI_CHAT_MODEL';
+
+    if (content.includes(`${keyVar}=`)) {
+      content = content.replace(new RegExp(`${keyVar}=.*`, 'g'), `${keyVar}=${key}`);
     } else {
-      content += `\nOPENAI_API_KEY=${key}\n`;
+      content += `\n${keyVar}=${key}\n`;
     }
     if (model) {
-      if (content.includes('OPENAI_CHAT_MODEL=')) {
-        content = content.replace(/OPENAI_CHAT_MODEL=.*/g, `OPENAI_CHAT_MODEL=${model}`);
+      if (content.includes(`${modelVar}=`)) {
+        content = content.replace(new RegExp(`${modelVar}=.*`, 'g'), `${modelVar}=${model}`);
       } else {
-        content += `OPENAI_CHAT_MODEL=${model}\n`;
+        content += `${modelVar}=${model}\n`;
       }
     }
     fs.writeFileSync(envLocalPath, content, 'utf8');
@@ -69,10 +84,10 @@ export async function getStoredAiCredentials(): Promise<{
 
     const data = row?.value as AiCredentialsConfig | undefined;
 
-    if (data && data.apiKey) {
+    if (data && isRealApiKey(data.apiKey)) {
       return {
-        provider: data.provider || 'openai',
-        model: data.model || 'gpt-4o-mini',
+        provider: data.provider || 'gemini',
+        model: data.model || 'gemini-2.5-flash',
         baseUrl: data.baseUrl || '',
         organizationId: data.organizationId || '',
         hasKey: true,
@@ -85,9 +100,23 @@ export async function getStoredAiCredentials(): Promise<{
     console.error('[getStoredAiCredentials] DB lookup failed:', err);
   }
 
-  // Fallback to environment variable if set
+  // Fallback to environment variable if set (Gemini primary, OpenAI legacy fallback)
+  const geminiKey = process.env.GEMINI_API_KEY;
+  if (isRealApiKey(geminiKey)) {
+    return {
+      provider: 'gemini',
+      model: process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+      organizationId: '',
+      hasKey: true,
+      maskedKey: maskApiKey(geminiKey),
+      lastTestedAt: null,
+      testStatus: 'untested',
+    };
+  }
+
   const envKey = process.env.OPENAI_API_KEY;
-  if (envKey) {
+  if (isRealApiKey(envKey)) {
     return {
       provider: 'openai',
       model: process.env.OPENAI_CHAT_MODEL || process.env.OPENAI_MODEL || 'gpt-4o-mini',
@@ -101,8 +130,8 @@ export async function getStoredAiCredentials(): Promise<{
   }
 
   return {
-    provider: 'openai',
-    model: 'gpt-4o-mini',
+    provider: 'gemini',
+    model: process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash',
     baseUrl: '',
     organizationId: '',
     hasKey: false,
@@ -130,12 +159,16 @@ export async function saveAiCredentials(
     .limit(1);
 
   const existingConfig = existing?.value as AiCredentialsConfig | undefined;
-  const finalApiKey = config.apiKey ? config.apiKey.trim() : (existingConfig?.apiKey || process.env.OPENAI_API_KEY || '');
+  const fallbackEnvKey =
+    config.provider === 'gemini'
+      ? (isRealApiKey(process.env.GEMINI_API_KEY) ? process.env.GEMINI_API_KEY : '')
+      : (isRealApiKey(process.env.OPENAI_API_KEY) ? process.env.OPENAI_API_KEY : '');
+  const finalApiKey = config.apiKey ? config.apiKey.trim() : (existingConfig?.apiKey || fallbackEnvKey);
 
   const payload: AiCredentialsConfig = {
     provider: config.provider,
     apiKey: finalApiKey,
-    model: config.model.trim() || 'gpt-4o-mini',
+    model: config.model.trim() || (config.provider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o-mini'),
     baseUrl: config.baseUrl ? config.baseUrl.trim() : undefined,
     organizationId: config.organizationId ? config.organizationId.trim() : undefined,
     lastTestedAt: existingConfig?.lastTestedAt || null,
@@ -160,7 +193,7 @@ export async function saveAiCredentials(
     });
 
   // Automatically sync to .env.local so environment variables match DB immediately
-  syncKeyToEnvFile(finalApiKey, payload.model);
+  syncKeyToEnvFile(finalApiKey, payload.model, payload.provider);
 }
 
 export async function testAiConnection(params: {
@@ -180,7 +213,11 @@ export async function testAiConnection(params: {
       .where(eq(systemSettings.key, SETTINGS_KEY))
       .limit(1);
     const existingConfig = existing?.value as AiCredentialsConfig | undefined;
-    effectiveKey = existingConfig?.apiKey || process.env.OPENAI_API_KEY || '';
+    const envFallback =
+      params.provider === 'gemini'
+        ? (isRealApiKey(process.env.GEMINI_API_KEY) ? process.env.GEMINI_API_KEY : '')
+        : (isRealApiKey(process.env.OPENAI_API_KEY) ? process.env.OPENAI_API_KEY : '');
+    effectiveKey = existingConfig?.apiKey || envFallback;
   }
 
   if (!effectiveKey) {
@@ -231,10 +268,19 @@ export async function testAiConnection(params: {
         throw new Error(errData.error?.message || `Gemini API returned status ${res.status}`);
       }
 
+      await db
+        .update(systemSettings)
+        .set({
+          value: sql`jsonb_set(jsonb_set(${systemSettings.value}, '{lastTestedAt}', to_jsonb(${new Date().toISOString()}::text)), '{testStatus}', '"success"')`,
+          updatedAt: new Date(),
+        })
+        .where(eq(systemSettings.key, SETTINGS_KEY))
+        .catch(() => {});
+
       return {
         success: true,
         latencyMs,
-        message: `Successfully connected to Google Gemini. Latency: ${latencyMs}ms`,
+        message: `Successfully connected to Google Gemini (${params.model}). Latency: ${latencyMs}ms`,
       };
     }
 
@@ -304,8 +350,12 @@ export async function getRawAiCredentials(): Promise<AiCredentialsConfig | null>
       .limit(1);
 
     const data = row?.value as AiCredentialsConfig | undefined;
-    if (data && data.apiKey) {
-      if (!process.env.OPENAI_API_KEY) {
+    if (data && isRealApiKey(data.apiKey)) {
+      if (data.provider === 'gemini') {
+        if (!process.env.GEMINI_API_KEY) {
+          process.env.GEMINI_API_KEY = data.apiKey;
+        }
+      } else if (!process.env.OPENAI_API_KEY) {
         process.env.OPENAI_API_KEY = data.apiKey;
       }
       return data;
@@ -314,8 +364,19 @@ export async function getRawAiCredentials(): Promise<AiCredentialsConfig | null>
     console.error('[getRawAiCredentials] DB lookup failed:', err);
   }
 
+  const geminiKey = process.env.GEMINI_API_KEY;
+  if (isRealApiKey(geminiKey)) {
+    return {
+      provider: 'gemini',
+      apiKey: geminiKey,
+      model: process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+      testStatus: 'untested',
+    };
+  }
+
   const envKey = process.env.OPENAI_API_KEY;
-  if (envKey) {
+  if (isRealApiKey(envKey)) {
     return {
       provider: 'openai',
       apiKey: envKey,

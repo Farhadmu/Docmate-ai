@@ -1,18 +1,12 @@
 import React from 'react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import Link from 'next/link';
-import { db } from '@/db';
+import { db, pool } from '@/db';
 import {
   users,
-  cases,
-  sources,
-  auditLogs,
-  doctorVerifications,
-  studentVerifications,
-  researcherVerifications,
   systemSettings,
 } from '@/db/schema';
-import { count, eq, sql, gte } from 'drizzle-orm';
+import { count, sql } from 'drizzle-orm';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -42,13 +36,7 @@ export default async function AdminDashboardPage() {
 
   const [
     userRoleCounts,
-    [pendingDocs],
-    [pendingStudents],
-    [pendingResearchers],
-    [casesToday],
-    [totalCases],
-    [totalSources],
-    [totalAudit],
+    countsResult,
     activeKillswitches,
   ] = await Promise.all([
     db
@@ -58,15 +46,44 @@ export default async function AdminDashboardPage() {
       })
       .from(users)
       .groupBy(users.role),
-    db.select({ count: count() }).from(doctorVerifications).where(eq(doctorVerifications.status, 'pending')),
-    db.select({ count: count() }).from(studentVerifications).where(eq(studentVerifications.status, 'pending')),
-    db.select({ count: count() }).from(researcherVerifications).where(eq(researcherVerifications.status, 'pending')),
-    db.select({ count: count() }).from(cases).where(gte(cases.createdAt, startOfToday)),
-    db.select({ count: count() }).from(cases),
-    db.select({ count: count() }).from(sources),
-    db.select({ count: count() }).from(auditLogs),
+    pool.query<{
+      pending_docs: number;
+      pending_students: number;
+      pending_researchers: number;
+      cases_today: number;
+      total_cases: number;
+      total_sources: number;
+      total_audit: number;
+    }>(
+      `SELECT
+        (SELECT count(*)::int FROM doctor_verifications WHERE status = 'pending') AS pending_docs,
+        (SELECT count(*)::int FROM student_verifications WHERE status = 'pending') AS pending_students,
+        (SELECT count(*)::int FROM researcher_verifications WHERE status = 'pending') AS pending_researchers,
+        (SELECT count(*)::int FROM cases WHERE created_at >= $1) AS cases_today,
+        (SELECT count(*)::int FROM cases) AS total_cases,
+        (SELECT count(*)::int FROM sources) AS total_sources,
+        (SELECT count(*)::int FROM audit_logs) AS total_audit`,
+      [startOfToday]
+    ),
     db.select().from(systemSettings).where(sql`${systemSettings.key} LIKE 'killswitch:%'`),
   ]);
+
+  const counts = countsResult.rows[0] || {
+    pending_docs: 0,
+    pending_students: 0,
+    pending_researchers: 0,
+    cases_today: 0,
+    total_cases: 0,
+    total_sources: 0,
+    total_audit: 0,
+  };
+  const pendingDocs = { count: counts.pending_docs };
+  const pendingStudents = { count: counts.pending_students };
+  const pendingResearchers = { count: counts.pending_researchers };
+  const casesToday = { count: counts.cases_today };
+  const totalCases = { count: counts.total_cases };
+  const totalSources = { count: counts.total_sources };
+  const totalAudit = { count: counts.total_audit };
 
   const totalPending =
     (pendingDocs?.count || 0) +

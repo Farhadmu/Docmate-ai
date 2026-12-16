@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
 import argon2 from 'argon2';
@@ -44,7 +45,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return crypto.timingSafeEqual(key, Buffer.from(format[2], 'hex'));
 }
 
-export async function getCurrentUser(): Promise<User | null> {
+const resolveCurrentUser = cache(async (): Promise<User | null> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
   if (!token) return null;
@@ -66,6 +67,10 @@ export async function getCurrentUser(): Promise<User | null> {
     mfa_enabled: record.mfaEnabled || false,
     created_at: record.createdAt.toISOString(),
   };
+});
+
+export async function getCurrentUser(): Promise<User | null> {
+  return resolveCurrentUser();
 }
 
 export async function setAuthCookie(user: { id: string; email: string; role: UserRole; name: string }, forceHttps?: boolean) {

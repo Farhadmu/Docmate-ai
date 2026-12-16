@@ -14,7 +14,11 @@ export default async function AdminLayout({
     getCurrentUser(),
   ]);
 
-  if (!user || user.role !== 'super_admin') {
+  if (!user) {
+    redirect(`/${locale}/login?logout=1`);
+  }
+
+  if (user.role !== 'super_admin') {
     redirect(`/${locale}/dashboard`);
   }
 

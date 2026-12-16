@@ -123,11 +123,92 @@ export class OpenAiEmbeddingProvider implements EmbeddingProvider {
   }
 }
 
+export class GeminiEmbeddingProvider implements EmbeddingProvider {
+  private model: string;
+
+  constructor(model = process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-001') {
+    this.model = model;
+  }
+
+  modelName(): string {
+    return this.model;
+  }
+
+  dimension(): number {
+    return 1536;
+  }
+
+  async embed(texts: string[]): Promise<number[][]> {
+    if (texts.length === 0) return [];
+
+    const creds = await getRawAiCredentials();
+    const apiKey =
+      (creds?.provider === 'gemini' ? creds.apiKey : undefined) ||
+      process.env.GEMINI_API_KEY;
+
+    if (!apiKey || /^your_.*_here$/i.test(apiKey.trim())) {
+      const mock = new MockEmbeddingProvider(this.model);
+      return mock.embed(texts);
+    }
+
+    const results: number[][] = [];
+    for (const rawText of texts) {
+      const text = rawText.replace(/\n+/g, ' ').slice(0, 8000);
+      let attempts = 0;
+      let success = false;
+      let lastErr: unknown;
+
+      while (attempts < 3 && !success) {
+        try {
+          attempts++;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:embedContent?key=${apiKey.trim()}`;
+          const resp = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: `models/${this.model}`,
+              content: { parts: [{ text }] },
+              outputDimensionality: 1536,
+            }),
+          });
+          if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            throw new Error(errJson.error?.message || `Gemini embed HTTP ${resp.status}`);
+          }
+          const data = (await resp.json()) as { embedding?: { values?: number[] } };
+          if (!Array.isArray(data.embedding?.values) || data.embedding.values.length !== 1536) {
+            throw new Error('Invalid Gemini embedding vector length');
+          }
+          results.push(data.embedding.values);
+          success = true;
+        } catch (err: unknown) {
+          lastErr = err;
+          await new Promise((r) => setTimeout(r, Math.pow(2, attempts) * 500));
+        }
+      }
+
+      if (!success) {
+        throw new Error(`Gemini Embedding API failed after 3 attempts: ${lastErr instanceof Error ? lastErr.message : 'Unknown error'}`);
+      }
+    }
+
+    return results;
+  }
+}
+
 export class CachedEmbeddingService {
   private provider: EmbeddingProvider;
 
   constructor(provider?: EmbeddingProvider) {
-    this.provider = provider || (process.env.OPENAI_API_KEY ? new OpenAiEmbeddingProvider() : new MockEmbeddingProvider());
+    if (provider) {
+      this.provider = provider;
+    } else if (process.env.GEMINI_API_KEY && !/^your_.*_here$/i.test(process.env.GEMINI_API_KEY.trim())) {
+      this.provider = new GeminiEmbeddingProvider();
+    } else if (process.env.OPENAI_API_KEY && !/^your_.*_here$/i.test(process.env.OPENAI_API_KEY.trim())) {
+      this.provider = new OpenAiEmbeddingProvider();
+    } else {
+      this.provider = new MockEmbeddingProvider();
+    }
   }
 
   async getOrComputeEmbeddings(

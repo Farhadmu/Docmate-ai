@@ -124,7 +124,11 @@ export default async function proxy(request: NextRequest) {
 
   // 2. Check login page access for already authenticated users
   if (subPath === 'login') {
-    const isSwitching = request.nextUrl.searchParams.has('switch') || request.nextUrl.searchParams.has('logout');
+    const isLogout = request.nextUrl.searchParams.has('logout');
+    const isSwitching = request.nextUrl.searchParams.has('switch') || isLogout;
+    if (isLogout && token) {
+      intlResponse.cookies.delete(COOKIE_NAME);
+    }
     if (session && !isSwitching) {
       // Redirect already logged in users directly to their designated role panel
       const targetUrl = new URL(`/${locale}${getRoleDefaultPath(session.role)}`, request.url);

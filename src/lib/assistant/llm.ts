@@ -31,12 +31,16 @@ export async function getChatModel(): Promise<ChatModel | null> {
   const credentials = await getRawAiCredentials();
   if (!credentials?.apiKey) return null;
 
-  const provider = credentials.provider || 'openai';
+  const provider = credentials.provider || 'gemini';
   const baseURL = credentials.baseUrl?.trim() || DEFAULT_BASE_URLS[provider];
   if (provider === 'custom' && !baseURL) return null;
 
   const client = new OpenAI({ apiKey: credentials.apiKey, baseURL, maxRetries: 1 });
-  const model = credentials.model?.trim() || process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini';
+  const defaultModel =
+    provider === 'gemini'
+      ? (process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash')
+      : (process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini');
+  const model = credentials.model?.trim() || defaultModel;
 
   const stream: LlmStreamer = async function* (messages: LlmMessage[], signal: AbortSignal) {
     const controller = new AbortController();
@@ -47,7 +51,7 @@ export async function getChatModel(): Promise<ChatModel | null> {
 
     try {
       const response = await client.chat.completions.create(
-        { model, messages, stream: true, temperature: 0.1, max_tokens: 1200 },
+        { model, messages, stream: true, temperature: 0.1, max_tokens: 4096 },
         { signal: controller.signal },
       );
       for await (const chunk of response) {

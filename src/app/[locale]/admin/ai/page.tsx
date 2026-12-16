@@ -44,7 +44,7 @@ export default function AdminAiPage() {
 
   const [versions, setVersions] = useState<PromptVersion[]>([]);
   const [activeVersionId, setActiveVersionId] = useState('v1.0.0');
-  const [model, setModel] = useState('gpt-4o-mini');
+  const [model, setModel] = useState('gemini-2.5-flash');
   const [abstainThreshold, setAbstainThreshold] = useState(0.70);
   const [killswitches, setKillswitches] = useState<Record<string, { disabled: boolean; reason?: string }>>({});
   const [loading, setLoading] = useState(true);
@@ -65,7 +65,7 @@ export default function AdminAiPage() {
           setVersions(data.versions || []);
           setActiveVersionId(data.activeVersionId || 'v1.0.0');
           if (data.config) {
-            setModel(data.config.model || 'gpt-4o-mini');
+            setModel(data.config.model || 'gemini-2.5-flash');
             setAbstainThreshold(data.config.abstainThreshold ?? 0.70);
           }
           setKillswitches(data.killswitches || {});

@@ -25,10 +25,30 @@ export interface ScoredChunk extends Chunk {
 
 async function getQueryEmbedding(query: string): Promise<number[] | null> {
   const creds = await getRawAiCredentials();
-  const apiKey = creds?.apiKey || process.env.OPENAI_API_KEY;
+  const provider = creds?.provider || (process.env.GEMINI_API_KEY ? 'gemini' : 'openai');
+  const apiKey = creds?.apiKey || (provider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY);
   if (!apiKey) return null;
 
   try {
+    if (provider === 'gemini') {
+      const embedModel = process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-001';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${embedModel}:embedContent?key=${apiKey}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: `models/${embedModel}`,
+          content: { parts: [{ text: query }] },
+          outputDimensionality: 1536,
+        }),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { embedding?: { values?: number[] } };
+      return Array.isArray(data.embedding?.values) && data.embedding.values.length === 1536
+        ? data.embedding.values
+        : null;
+    }
+
     const client = new OpenAI({
       apiKey,
       baseURL: creds?.baseUrl || undefined,

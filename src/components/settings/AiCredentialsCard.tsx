@@ -23,8 +23,8 @@ import {
 import { toast } from 'sonner';
 
 const PROVIDER_MODELS: Record<string, string[]> = {
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'],
   openai: ['gpt-4o-mini', 'gpt-4o', 'o1-mini', 'gpt-4-turbo'],
-  gemini: ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.0-flash'],
   anthropic: ['claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022', 'claude-3-opus-20240229'],
   custom: ['llama-3.1-8b', 'mistral-large', 'deepseek-r1', 'qwen-2.5'],
 };
@@ -36,9 +36,9 @@ interface AiCredentialsCardProps {
 export function AiCredentialsCard({ className = '' }: AiCredentialsCardProps) {
   const t = useTranslations('settings');
 
-  const [provider, setProvider] = useState<'openai' | 'gemini' | 'anthropic' | 'custom'>('openai');
+  const [provider, setProvider] = useState<'openai' | 'gemini' | 'anthropic' | 'custom'>('gemini');
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState('gpt-4o-mini');
+  const [model, setModel] = useState('gemini-2.5-flash');
   const [baseUrl, setBaseUrl] = useState('');
   const [organizationId, setOrganizationId] = useState('');
   const [showKey, setShowKey] = useState(false);
@@ -216,8 +216,8 @@ export function AiCredentialsCard({ className = '' }: AiCredentialsCardProps) {
                 onChange={(e) => handleProviderChange(e.target.value as 'openai' | 'gemini' | 'anthropic' | 'custom')}
                 className="w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-xs shadow-2xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
-                <option value="openai">OpenAI (ChatGPT / GPT-4o)</option>
                 <option value="gemini">Google Gemini (Flash / Pro)</option>
+                <option value="openai">OpenAI (ChatGPT / GPT-4o)</option>
                 <option value="anthropic">Anthropic (Claude 3.5 Sonnet)</option>
                 <option value="custom">Custom Endpoint (Ollama / Local LLM / Azure)</option>
               </select>

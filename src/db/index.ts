@@ -12,11 +12,17 @@ export const pool =
   globalForDb.pool ??
   new Pool({
     connectionString,
-    max: 10,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 10000,
+    max: isLocal ? 10 : 6,
+    idleTimeoutMillis: isLocal ? 30000 : 15000,
+    connectionTimeoutMillis: 30000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
     ssl: isLocal ? false : { rejectUnauthorized: false },
   });
+
+pool.on('error', (err) => {
+  console.warn('[DB Pool] Idle client error (recovered automatically):', err.message);
+});
 
 if (process.env.NODE_ENV !== 'production') {
   globalForDb.pool = pool;
